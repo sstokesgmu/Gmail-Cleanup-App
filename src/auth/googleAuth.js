@@ -5,7 +5,7 @@ import path from "node:path";
 
 //Gmail Permissions
 const SCOPES = [ 
-  "https://www.googleapis.com/auth/gmail.readonly"
+  "https://www.googleapis.com/auth/gmail.modify"
 ];
 
 // File Locations 
@@ -21,21 +21,18 @@ const TOKEN_PATH = path.join (
 
 // Attempt to load previously saved credentials
 
-async function loadSavedCredentials(){
+async function loadSavedCredentials() {
   try {
     const content = await readFile(TOKEN_PATH, "utf8");
     const credentials = JSON.parse(content);
 
-    return google.auth.fromJSON(credentials);
-    
+    return google.auth
+      .fromJSON(credentials);
   } catch (error) {
-    if(error.code == "ENOENT")
-      return null
-
-    console.error("Loading Error", error.message);
-    console.error("Stack Trace", error.stack);
-    process.exitCode = 1;
+    if(error.code === "ENOENT")
+      return null;
   }
+  throw error; 
 }
 
 // Save credentials after successful authentication 

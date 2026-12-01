@@ -1,60 +1,169 @@
 import readline from "node:readline/promises";
-import {stdin as input, stdout as output} from "node:process";
+import {
+  stdin as input,
+  stdout as output
+} from "node:process";
 
 import { mockMessages } from "../test/mockMessages.js";
-import { listSenderMenu } from "../cli/senderMenu.js";
-import { searchMenu } from "../cli/searchMenu.js";
 
-import { statisticsMenu } from "../cli/statisticsMenu.js";
-import { initializeStatistics } from "../services/statisticsService.js";
+import { listSenderMenu } from "./senderMenu.js";
+import { searchMenu } from "./searchMenu.js";
+import { statisticsMenu } from "./statisticsMenu.js";
 
-export async function startMenu(gmailClient, {mockMode = false} = {}){
-  const rl = readline.createInterface({input, output});
-  
-  const messages = mockMessages;
+import {
+  initializeStatistics
+} from "../services/statisticsService.js";
+
+import {
+  getMessageBatch
+} from "../services/gmailServices.js";
+
+
+export async function startMenu(
+  gmailClient,
+  {
+    mockMode = false,
+    batchSize = 100
+  } = {}
+) {
+  const rl = readline.createInterface({
+    input,
+    output
+  });
+
+  const messages = mockMode ? [...mockMessages] : [];
+
+  let nextPageToken;
+  let hasLoadedMessages = mockMode;
+
+  // Prevent live mode from running without authentication
+
+  if (!mockMode && !gmailClient) {
+    rl.close();
+
+    throw new Error("Gmail client is not initialized.");
+  }
+
+  // Initialize session statistics
+
   initializeStatistics(messages);
+
+
+  // Retrieve another batch of messages
+
+  async function loadMessages() {
+    if (mockMode) {
+      console.log("Mock messages are already loaded.");
+      return;
+    }
+
+    if (hasLoadedMessages && !nextPageToken) {
+      console.log("No more emails to retrieve.");
+      return;
+    }
+
+    console.log("\nLoading emails from Gmail...");
+
+    const result = await getMessageBatch(gmailClient, {
+      maxResults: batchSize,
+      pageToken: nextPageToken
+    });
+
+    messages.push(...result.messages);
+
+    nextPageToken = result.nextPageToken;
+    hasLoadedMessages = true;
+
+    console.log(
+      `Retrieved ${result.messages.length} emails.`
+    );
+
+    console.log(
+      `Total loaded emails: ${messages.length}`
+    );
+  }
+
+
+  // Ensure messages are available before opening menus
+
+  async function ensureMessagesLoaded() {
+    if (!hasLoadedMessages) {
+      await loadMessages();
+    }
+  }
+
+
   try {
     let running = true;
-    
+
     while (running) {
-      console.log("========== Main Menu ======");
+      console.log("\n========== Main Menu ==========");
+
+      console.log(
+        `Mode: ${mockMode ? "MOCK" : "LIVE"}`
+      );
+
+      console.log(`Loaded emails: ${messages.length}`);
+
+      console.log("-------------------------------");
+
       console.log("1. List emails by sender");
       console.log("2. Search emails");
       console.log("3. View Cleanup Statistics");
-      console.log("4. Exit");
+      console.log("4. Load more emails");
+      console.log("5. Exit");
 
-      const choice = await rl.question("Choose an option: ");
-      if(!mockMode){
-        console.log("Real Gmail retrieval is not implemented yet.");
-        break;
-      }
-      // Another Choice here allow the user to grab
-      switch (choice.trim())
-      {
+      const choice = await rl.question(
+        "Choose an option: "
+      );
+
+      switch (choice.trim()) {
+
         case "1":
-          console.log("Loading emails ... ");        
-          await listSenderMenu(messages, rl,gmailClient);
+          await ensureMessagesLoaded();
+
+          await listSenderMenu(
+            messages,
+            rl,
+            gmailClient
+          );
           break;
+
+
         case "2":
-          console.log("Loading search bar ...");
-          await searchMenu(messages, rl, gmailClient);
+          await ensureMessagesLoaded();
+
+          await searchMenu(
+            messages,
+            rl,
+            gmailClient
+          );
           break;
+
+
         case "3":
-          console.log("Loading cleanup statistics ...");
           await statisticsMenu(rl);
           break;
+
+
         case "4":
+          await loadMessages();
+          break;
+
+
+        case "5":
           console.log("Goodbye!");
+
           running = false;
           break;
+
 
         default:
           console.log("Invalid option.");
       }
     }
-  } finally { 
+
+  } finally {
     rl.close();
   }
 }
-
-

@@ -1,51 +1,72 @@
-/*
- * Starts application
- * initialize Gmail Authentication
- * launch command line menu 
- */
+import { authenticate } from "./auth/googleAuth.js";
 
-import {authenticate} from "./auth/googleAuth.js";
-import {createGmailClient} from "./services/gmailServices.js";
-import {startMenu} from "./cli/mainMenu.js";
+import {
+  createGmailClient,
+  getProfile
+} from "./services/gmailServices.js";
 
-/*
- * Main entry point for Gmail Cleaner 
- */
+import { startMenu } from "./cli/mainMenu.js";
 
-async function main()
-{
+
+async function main() {
   console.log("====================================");
   console.log("          GMAIL CLEANER             ");
   console.log("====================================");
 
-
   try {
-      const mockMode = process.env.MOCK_MODE === "true";
-      
-      if(mockMode) {
-        console.log("Running in MOCK Mode\n");
+    const mockMode = process.env.MOCK_MODE === "true";
 
-        //! No Gmail authentication needed 
-        await startMenu(null,  {mockMode: true});
-      } else {
-       //Step 1: Authenticate with Google
-      console.log("Authenticating with GMAIL... \n");
-      const auth = await authenticate();
+    if (mockMode) {
+      console.log("Running in MOCK Mode\n");
 
-      //Step 2: Create the Gmail API client 
-      const gmail = createGmailClient(auth);
+      await startMenu(null, {
+        mockMode: true
+      });
 
-      //Step 3: Start the interactive menu
-      console.log("Successfully connected to GMAIL!\n");
-      await startMenu(gmail, {mockMode: false});
+      return;
     }
+
+
+    // Step 1: Authenticate
+
+    console.log("Authenticating with Gmail...\n");
+
+    const auth = await authenticate();
+
+
+    // Step 2: Create Gmail client
+
+    const gmail = createGmailClient(auth);
+
+
+    // Step 3: Retrieve account profile
+
+    const profile = await getProfile(gmail);
+
+    console.log("Successfully connected to Gmail!\n");
+
+    console.table({
+      email: profile.emailAddress,
+      totalMessages: profile.messagesTotal,
+      totalThreads: profile.threadsTotal
+    });
+
+
+    // Step 4: Start the interactive menu
+
+    await startMenu(gmail, {
+      mockMode: false,
+      batchSize: 100
+    });
+
+
   } catch (error) {
     console.error("Application error:", error.message);
     console.error("Stack trace:", error.stack);
-    process.exitcode = 1; //?This is interesting
+
+    process.exitCode = 1;
   }
 }
 
-//Start application
-main();
 
+main();

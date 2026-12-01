@@ -145,4 +145,30 @@ export async function getAllMessages(gmail, options = {}){
   return messages;
 }
 
+/**
+ * Retrieve a limited batch of normalized Gmail messages.
+ *
+ * @param {object} gmail - Authenticated Gmail client 
+ * @param {object} options - Batch configuration 
+ */
 
+export async function getMessageBatch(gmail, {maxResults = 100, pageToken = undefined, query = "-in:trash -in:spam -in:sent -in:drafts"} = {}){
+  const result = await listMessages(gmail, {
+    maxResults, 
+    pageToken,
+    query
+  });
+
+  const messages = [];
+
+  for (const ref of result.messages){
+    const message = await getMessage(gmail, ref.id);
+    messages.push(message);
+  }
+  
+  return {
+    messages,
+    nextPageToken: result.nextPageToken,
+    resultSizeEstimate: result.resultSizeEstimate
+  };
+}
