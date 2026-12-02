@@ -1,7 +1,7 @@
 import {groupBySender} from "../utils/senderUtils.js";
 import { viewSenderThreads } from "../cli/senderThreadMenu.js";
 import { trashMessages } from "../services/deleteMessages.js";
-
+import { parseIndices } from "../utils/selectionUtils.js";
 export async function listSenderMenu(messages, rl, gmail)
 {
   
@@ -41,56 +41,76 @@ export async function listSenderMenu(messages, rl, gmail)
           // Pass the selectedSender to the next Menu 
           await viewSenderThreads(senders[index],rl, gmail);
           break;
-      case "2": {
-        const input = await rl.question("Enter sender index: ");
-        const index = Number(input);
+        case "2": {
+  const input = await rl.question(
+    "Enter sender indices (e.g. 0-3,5): "
+  );
 
-        //Validate sender index
-        if(input.trim() === "" || !Number.isInteger(index) || index < 0 || 
-        index >= senders.length) {
-          console.log("Invalid sender index. ");
-          break;
-        }
+  let indices;
 
-        const sender = senders[index];
+  try {
+    indices = parseIndices(input, senders.length);
+  } catch (error) {
+    console.log(error.message);
+    break;
+  }
 
-        // Collect all loaded messages IDs from this sender
-        const messageIds = sender.messages.map(message => message.id);
+  if (indices.length === 0) {
+    console.log("No senders selected.");
+    break;
+  }
 
-        console.log(`Sender: ${sender.name}`);
-        console.log(`Selected messages: ${messageIds.length}`);
+  const selectedSenders = indices.map(
+    index => senders[index]
+  );
 
-        // Confirm bulk deletion 
+  const messageIds = [...new Set(
+    selectedSenders.flatMap(sender =>
+      sender.messages.map(message => message.id)
+    )
+  )];
 
-        const confirmation = await rl.question(`Move all ${messageIds.length} loaded emails from this sender to Trash? (y/n): `);
+  console.table(
+    selectedSenders.map(({ name, email, count }) => ({
+      name,
+      email,
+      count
+    }))
+  );
 
-        if(confirmation.trim().toLowerCase() !== "y"){
-          console.log("Deletion cancelled.")
-          break;
-        }
+  console.log(`Selected senders: ${selectedSenders.length}`);
+  console.log(`Selected messages: ${messageIds.length}`);
 
-        // Execute deletion 
-        
-        const { deletedIds, failedIds } = await trashMessages(gmail, messageIds);
-        
+  const confirmation = await rl.question(
+    `Move all ${messageIds.length} messages to Trash? (y/n): `
+  );
 
-        // Remove successfully trashed messages
-        // form the shared messages array 
+  if (confirmation.trim().toLowerCase() !== "y") {
+    console.log("Deletion cancelled.");
+    break;
+  }
 
-        const deletedSet = new Set(deletedIds);
-        
-        for(let i = messages.length - 1; i >= 0; i--){
-          if(deletedSet.has(messages[i].id))
-            messages.splice(i,1);
-        }
+  const { deletedIds, failedIds } = await trashMessages(
+    gmail,
+    messageIds
+  );
 
-        console.log(`Successfully trashed: ${deletedIds.length}`);
-        console.log(`Failed:  ${failedIds.length}`);
-        
-        break; 
-      }
-        case "3":
-          isRunning = false;
+  const deletedSet = new Set(deletedIds);
+
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (deletedSet.has(messages[i].id)) {
+      messages.splice(i, 1);
+    }
+  }
+
+  console.log(`Successfully trashed: ${deletedIds.length}`);
+  console.log(`Failed: ${failedIds.length}`);
+
+  break;
+}
+      case "3":
+          
+        isRunning = false;
         break;
         default: 
           console.log("Invalid option try again.");
