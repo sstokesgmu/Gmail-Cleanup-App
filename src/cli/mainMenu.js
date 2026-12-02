@@ -18,6 +18,8 @@ import {
   getMessageBatch
 } from "../services/gmailServices.js";
 
+import { queryCleanupMenu } from "./queryCleanupMenu.js";
+
 
 export async function startMenu(
   gmailClient,
@@ -111,7 +113,8 @@ export async function startMenu(
       console.log("2. Search emails");
       console.log("3. View Cleanup Statistics");
       console.log("4. Load more emails");
-      console.log("5. Exit");
+      console.log("5. Execute Gmail Query");
+      console.log("6. Exit");
 
       const choice = await rl.question(
         "Choose an option: "
@@ -150,8 +153,11 @@ export async function startMenu(
           await loadMessages();
           break;
 
-
-        case "5":
+        case "5": 
+          await queryCleanupMenu(gmailClient, messages, rl);
+          break;
+          
+        case "6":
           console.log("Goodbye!");
 
           running = false;
